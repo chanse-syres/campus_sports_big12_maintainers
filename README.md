@@ -20,6 +20,10 @@ node scripts/publish.mjs --dry-run
 
 Every `teams/<school>/maintainer.mjs` runs football, men's basketball, women's basketball, and baseball together. Colorado and Iowa State baseball are explicitly `unsupported`. A school-only run emits a partial manifest for local work; publication requires exactly all 16 schools from one generation.
 
+### Updating Cheerio
+
+Cheerio 1.2 requires older parser dependencies with known vulnerabilities. The scoped overrides in `package.json` select patched versions. The private `compat/cheerio-domutils` workspace forwards to the published DomUtils 4 package and restores the `isTag` export that Cheerio Select 2 and CSS Select 5 expect. When upgrading Cheerio, remove the overrides and workspace once the upstream dependencies pass the HTML and XML adapter tests and `npm audit --omit=dev` on a clean install.
+
 ## Data and coverage
 
 | Collection | Source | Coverage |
