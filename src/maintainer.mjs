@@ -5,7 +5,7 @@ export { emptyDataset, refreshDataset } from './dataset.mjs';
 import { refreshNews } from './news-pipeline.mjs';
 import { webNewsSources } from './adapters/web-news.mjs';
 import { enrichNewsImages } from './news-images.mjs';
-import { espnUrl, teamId, parseRoster, parseSchedule } from './adapters/espn.mjs';
+import { collectFootballSchedule, espnUrl, teamId, parseRoster, parseSchedule } from './adapters/espn.mjs';
 import { validateSnapshot } from './validate.mjs';
 import { recruitingSourceUrl, collectRecruiting } from './adapters/recruiting.mjs';
 import { additionalRecruitingSourceUrl, parseAdditionalRecruiting } from './adapters/additional-recruiting.mjs';
@@ -55,7 +55,14 @@ export async function maintainSchool(school, { now = new Date().toISOString(), p
         entry.roster = emptyDataset(at, 'unavailable', 'espn-baseball-roster-not-verified-current', espnUrl(school, sport, collection));
         continue;
       }
-      entry[collection] = await refreshDataset({ at, sourceUrl: espnUrl(school, sport, collection), prior: prior?.[collection], get: fetchSource, parse: text => parse(text, teamId(school, sport)) });
+      const sourceUrl = espnUrl(school, sport, collection);
+      const previous = prior?.[collection]?.sourceUrl === sourceUrl ? prior[collection] : undefined;
+      entry[collection] = await refreshDataset({
+        at, sourceUrl, prior: previous, get: fetchSource,
+        collect: sport === 'football' && collection === 'schedule'
+          ? () => collectFootballSchedule({ school, at, prior: previous, get: fetchSource }) : undefined,
+        parse: text => parse(text, teamId(school, sport), previous),
+      });
     }
     // These are article metadata, never inferred player identities, ratings, or offer histories.
     const announcements = news.official.records.filter(r => /\b(signs?|signing|signees?|recruiting class|adds? .+ to (?:the )?roster|welcomes? .+ class)\b/i.test(r.title)).slice(0, 400);

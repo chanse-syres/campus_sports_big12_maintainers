@@ -39,6 +39,10 @@ The 36-source catalog includes Sports Illustrated's 16 school feeds, three ESPN 
 
 These provider endpoints and serialized page formats are upstream dependencies, not guaranteed APIs. A changed, blocked, incomplete or empty response cannot silently erase the last successful collection. `generatedAt` records the collection run; `lastSuccessAt` and the original article date separately identify verified data freshness. A successful fetch can still yield a prior season's roster or schedule; consumers must display `season`.
 
+Football schedules combine ESPN regular-season and postseason events for the fall season, including the following January. Both requests must pass team, season and phase checks. A team without a bowl game can have an empty postseason. An incomplete regular season, missing previously published event or lost final score leaves the previous schedule stale. The public team schedule URL remains the collection identity for both phases.
+
+When ESPN shortens a roster within the same season without reporting a matching total, the maintainer retains the last verified list as stale. A 247Sports access challenge also preserves the prior collection and reports `source-access-challenge`.
+
 ## Connect the frontend
 
 Start with [the builder handoff](docs/BUILDER_HANDOFF.md), [JSON Schema](schemas/snapshot.schema.json), and the [tested server-side adapter](examples/frontend-adapter.mjs).

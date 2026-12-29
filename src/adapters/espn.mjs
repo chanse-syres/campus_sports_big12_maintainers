@@ -19,6 +19,10 @@ const externalLink = links => safeUrl(links?.find(l => l.rel?.includes('desktop'
 const score = value => { const n = Number(value?.value ?? value); return value != null && value !== '' && Number.isFinite(n) && n >= 0 && n < 1000 ? n : null; };
 export function parseSchedule(text, expectedId) {
   const data = parse(text, expectedId);
+  return parseScheduleData(data, expectedId);
+}
+
+function parseScheduleData(data, expectedId) {
   if (!Array.isArray(data.events) || data.events.length > 400) throw new Error('Invalid schedule');
   const records = data.events.map(event => {
     const competition = event.competitions?.[0];
@@ -30,7 +34,51 @@ export function parseSchedule(text, expectedId) {
   });
   return { season: cleanText(data.season?.displayName || data.season?.year, 40) || null, records: uniqueById(records).sort((a, b) => a.date.localeCompare(b.date)) };
 }
-export function parseRoster(text, expectedId) {
+
+// The current phase alone can be a one-game bowl schedule or an empty list.
+// Keep the canonical team schedule URL as dataset identity across upgrades.
+export async function collectFootballSchedule({ school, at, prior, get }) {
+  const date = new Date(at);
+  const year = date.getUTCFullYear() - (date.getUTCMonth() === 0 ? 1 : 0);
+  if (!Number.isInteger(year)) throw new TypeError('Invalid schedule observation date');
+  const base = espnUrl(school, 'football', 'schedule');
+  const events = new Map();
+  for (const type of [2, 3]) {
+    const url = `${base}?season=${year}&seasontype=${type}&limit=1000`;
+    const data = parse(await get(url), school.espnId);
+    // season.type is the currently active phase, even on a regular-season
+    // request. requestedSeason and the event metadata identify the actual phase.
+    if (data.season?.year !== year || (data.status && data.status !== 'success') ||
+        (data.requestedSeason && (data.requestedSeason.year !== year || data.requestedSeason.type !== type)) ||
+        !Array.isArray(data.events) || data.events.length > 400) throw new SourceError('invalid-football-schedule');
+    for (const event of data.events) {
+      const id = cleanText(event.id, 80);
+      if (!id || event.season?.year !== year || event.seasonType?.type !== type ||
+          event.competitions?.[0]?.competitors?.length !== 2) throw new SourceError('invalid-football-event');
+      const existing = events.get(id);
+      if (existing && JSON.stringify(existing) !== JSON.stringify(event)) throw new SourceError('conflicting-football-event');
+      events.set(id, event);
+    }
+    // Empty postseason responses are normal for schools without a bowl bid.
+    // Require a substantial regular-season slate even when recovering a
+    // snapshot previously overwritten by a non-empty postseason-only feed.
+    if (type === 2 && events.size < 9) throw new SourceError('incomplete-football-schedule');
+  }
+  const result = parseScheduleData({ season: { year }, events: [...events.values()] }, school.espnId);
+  if (prior?.sourceUrl === base && prior.season === result.season) {
+    const current = new Map(result.records.map(game => [game.id, game]));
+    for (const game of prior.records) {
+      const updated = current.get(game.id);
+      if (!updated || (/^Final/i.test(game.status) && (!/^Final/i.test(updated.status) ||
+          (game.teamScore !== null && updated.teamScore === null) || (game.opponentScore !== null && updated.opponentScore === null)))) {
+        throw new SourceError('incomplete-football-schedule');
+      }
+    }
+  }
+  return result;
+}
+
+export function parseRoster(text, expectedId, prior) {
   const data = parse(text, expectedId);
   if (!Array.isArray(data.athletes)) throw new Error('Invalid roster');
   const athletes = data.athletes.flatMap(group => Array.isArray(group.items) ? group.items : [group]);
@@ -45,7 +93,19 @@ export function parseRoster(text, expectedId) {
   for (const group of data.athletes) {
     if (Array.isArray(group.items)) assertCompleteRoster(group, new Set(group.items.map(player => cleanText(player.id, 80))).size);
   }
-  return { season: cleanText(data.season?.displayName || data.season?.year, 40) || null, records: uniqueRecords };
+  const season = cleanText(data.season?.displayName || data.season?.year, 40) || null;
+  // Some ESPN responses omit totals entirely. A silently capped list must
+  // not replace a larger same-season roster without a verified overall count.
+  if (prior?.records.length && uniqueRecords.length) {
+    if (prior.season && (!season || Number(season.slice(0, 4)) < Number(prior.season.slice(0, 4)))) {
+      throw new SourceError('roster-season-regression');
+    }
+    const exactTotal = ['count', 'total', 'totalCount'].some(key => Number(data[key]) === uniqueRecords.length);
+    if (prior.season === season && uniqueRecords.length < prior.records.length && !exactTotal) {
+      throw new SourceError('incomplete-roster');
+    }
+  }
+  return { season, records: uniqueRecords };
 }
 
 function assertCompleteRoster(source, actualCount) {

@@ -35,6 +35,18 @@ function womenDocument(hasRecords) {
     '<ul class="ri-page__list"><li class="ri-page__list-item ri-page__list-item--no-results">No Results for 2027 Women\'s Basketball</li></ul>');
 }
 
+test('a 200 access challenge leaves the previous board stale with a distinct reason', async () => {
+  const previous = await maintainSchool(school, { now: previousAt, get: sourceGet({ [commitmentUrl]: commitmentDocument }) });
+  const calls = [];
+  const result = await maintainSchool(school, { now, previous, get: sourceGet({ [commitmentUrl]: '<title>Client Challenge</title>' }, calls) });
+  const board = result.sports.football.recruitingBoard;
+  assert.equal(board.status, 'stale');
+  assert.equal(board.reason, 'source-access-challenge');
+  assert.equal(board.lastSuccessAt, previousAt);
+  assert.deepEqual(board.records, previous.sports.football.recruitingBoard.records);
+  assert.equal(calls.filter(url => url === commitmentUrl).length, 1);
+});
+
 test('women commitments and offers refresh independently through the public 247Sports source', async () => {
   const calls = [];
   const womenOffer = offerDocument.replaceAll('2027-football', '2027-womens-basketball').replaceAll('Football', "Women's Basketball").replace('Quarterback', 'Point Guard').replace('>QB<', '>PG<');

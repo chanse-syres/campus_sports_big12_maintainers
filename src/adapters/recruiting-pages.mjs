@@ -1,4 +1,5 @@
 import { load } from 'cheerio';
+import { SourceError } from '../network.mjs';
 import { SCHOOL_SLUGS } from '../config.mjs';
 import { cleanText, safeUrl, stableId } from '../normalize.mjs';
 
@@ -35,7 +36,9 @@ function exactSource(raw, expected) {
 
 function document(text) {
   if (typeof text !== 'string' || text.length > MAX_DOCUMENT) throw new Error('Invalid recruiting response size');
-  if (/Sorry, you have been blocked|Attention Required!|Just a moment\.\.\./i.test(text)) throw new Error('Recruiting source access challenge');
+  if (/<title\b[^>]*>\s*Client Challenge\s*<\/title>|Sorry, you have been blocked|Attention Required!|Just a moment\.\.\./i.test(text)) {
+    throw new SourceError('source-access-challenge');
+  }
   return load(text);
 }
 

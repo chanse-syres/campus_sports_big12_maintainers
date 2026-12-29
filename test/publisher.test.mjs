@@ -183,7 +183,11 @@ test('workflow policy validates the checked-in workflows and catches dangerous c
     ci.replace('pull_request:', 'pull_request_target:'),
     ci.replace('run: npm test', 'run: echo ${{ github.event.pull_request.title }}'),
     ci.replace('npm ci --ignore-scripts', 'npm ci'),
-  ]) assert.throws(() => verifyWorkflowText(unsafe, 'ci.yml'));
+  ]) {
+    for (const eol of ['\n', '\r\n']) {
+      assert.throws(() => verifyWorkflowText(unsafe.replace(/\r?\n/g, eol), 'ci.yml'));
+    }
+  }
 });
 
 test('source health fails independently of publication and uses the same collected artifact', async () => {

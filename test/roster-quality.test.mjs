@@ -54,6 +54,20 @@ test('roster validation retains its size bound and rejects malformed reported to
   }
 });
 
+test('a silently shortened or older roster cannot displace a fuller same-source roster', async () => {
+  const url = espnUrl(school, 'football', 'roster');
+  const previous = await maintainSchool(school, { now: previousAt, get: sourceGet({ [url]: document(athletes(109)) }) });
+  for (const response of [document(athletes(100)), document(athletes(109), { season: { year: 2025 } })]) {
+    const result = await maintainSchool(school, { now, previous, get: sourceGet({ [url]: response }) });
+    assert.equal(result.sports.football.roster.status, 'stale');
+    assert.equal(result.sports.football.roster.lastSuccessAt, previousAt);
+    assert.deepEqual(result.sports.football.roster.records, previous.sports.football.roster.records);
+  }
+  const updated = await maintainSchool(school, { now, previous, get: sourceGet({ [url]: document(athletes(108), { total: 108 }) }) });
+  assert.equal(updated.sports.football.roster.status, 'ok');
+  assert.equal(updated.sports.football.roster.records.length, 108);
+});
+
 test('a truncated football response is unavailable, retaining only a prior complete same-source roster as stale', async () => {
   const rosterUrl = espnUrl(school, 'football', 'roster');
   const get = sourceGet({ [rosterUrl]: document(athletes(100), { total: 109 }) });
