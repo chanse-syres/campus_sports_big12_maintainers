@@ -20,6 +20,10 @@ node scripts/publish.mjs --dry-run
 
 Every `teams/<school>/maintainer.mjs` runs football, men's basketball, women's basketball, and baseball together. Colorado and Iowa State baseball are explicitly `unsupported`. A school-only run emits a partial manifest for local work; publication requires exactly all 16 schools from one generation.
 
+### Updating Cheerio
+
+Cheerio 1.2 requires older parser dependencies with known vulnerabilities. The scoped overrides in `package.json` select patched versions. The private `compat/cheerio-domutils` workspace forwards to the published DomUtils 4 package and restores the `isTag` export that Cheerio Select 2 and CSS Select 5 expect. When upgrading Cheerio, remove the overrides and workspace once the upstream dependencies pass the HTML and XML adapter tests and `npm audit --omit=dev` on a clean install.
+
 ## Data and coverage
 
 | Collection | Source | Coverage |
@@ -38,6 +42,10 @@ News discovery uses a reviewed publisher catalog rather than a promise to index 
 The 36-source catalog includes Sports Illustrated's 16 school feeds, three ESPN public news JSON feeds, NCAA.com, CBS Sports, Heartland College Sports, and ten team-focused/student publications. ESPN's website RSS returned HTTP 202 from GitHub runners; the news API uses the same public API host as rosters and schedules. Shared feeds are fetched once per complete run. Missing photos may be filled from the original article's verified public image metadata, with at most three article fetches per sport per school per run. No article bodies are republished.
 
 These provider endpoints and serialized page formats are upstream dependencies, not guaranteed APIs. A changed, blocked, incomplete or empty response cannot silently erase the last successful collection. `generatedAt` records the collection run; `lastSuccessAt` and the original article date separately identify verified data freshness. A successful fetch can still yield a prior season's roster or schedule; consumers must display `season`.
+
+Football schedules combine ESPN regular-season and postseason events for the fall season, including the following January. Both requests must pass team, season and phase checks. A team without a bowl game can have an empty postseason. An incomplete regular season, missing previously published event or lost final score leaves the previous schedule stale. The public team schedule URL remains the collection identity for both phases.
+
+When ESPN shortens a roster within the same season without reporting a matching total, the maintainer retains the last verified list as stale. A 247Sports access challenge also preserves the prior collection and reports `source-access-challenge`.
 
 ## Connect the frontend
 

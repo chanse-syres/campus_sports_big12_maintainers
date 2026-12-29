@@ -16,7 +16,7 @@ export function verifyWorkflowText(text, name) {
   const checkouts = actions.filter((action) => action.startsWith('actions/checkout@')).length;
   assert.equal([...text.matchAll(/^\s+persist-credentials: false$/gm)].length, checkouts, `${name}: checkouts must not retain credentials`);
   assert.doesNotMatch(text, /^\s+(?:persist-credentials: true|fetch-depth: 0)$/m, `${name}: unnecessary credentials/history`);
-  const lines = text.split('\n');
+  const lines = text.split(/\r?\n/);
   for (let index = 0; index < lines.length; index += 1) {
     const match = /^\s+(?:- )?run:\s*(.*)$/.exec(lines[index]);
     if (!match) continue;
